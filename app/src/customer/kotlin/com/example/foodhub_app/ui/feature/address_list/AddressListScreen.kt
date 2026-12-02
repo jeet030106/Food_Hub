@@ -1,5 +1,6 @@
 package com.example.foodhub_app.ui.feature.address_list
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +36,13 @@ import androidx.navigation.NavHostController
 import com.example.foodhub_app.R
 import com.example.foodhub_app.data.model.Address
 import com.example.foodhub_app.ui.navigation.AddAddress
+import com.example.foodhub_app.ui.theme.Primary
 
 @Composable
 fun AddressListScreen(
     navController: NavHostController,
+    selectedAddressId: String?,
+    onAddressSelected: (Address) -> Unit,
     viewModel: AddressListViewModel = hiltViewModel()
 ) {
     val uiState = viewModel.uiState.collectAsStateWithLifecycle()
@@ -107,7 +111,11 @@ fun AddressListScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(address.addresses) { addr ->
-                        AddressItem(address = addr)
+                        AddressItem(
+                            address = addr,
+                            isSelected = addr.id != null && addr.id == selectedAddressId,
+                            onClick = { onAddressSelected(addr) }
+                        )
                     }
                 }
             }
@@ -125,12 +133,14 @@ fun AddressListScreen(
 }
 
 @Composable
-fun AddressItem(address: Address) {
+fun AddressItem(address: Address, isSelected: Boolean, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable {},
+            .clickable(enabled = address.id != null, onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        border = if (isSelected) BorderStroke(2.dp, Primary) else null,
         color = Color.White,
         tonalElevation = 2.dp,
         shadowElevation = 4.dp

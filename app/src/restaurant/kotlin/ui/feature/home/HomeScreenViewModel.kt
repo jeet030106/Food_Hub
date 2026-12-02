@@ -1,5 +1,6 @@
 package com.example.foodhub_app.ui.feature.home
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.foodhub_app.data.FoodApi
@@ -33,6 +34,7 @@ class HomeScreenViewModel @Inject constructor(private val foodApi: FoodApi,val s
             when(res){
                 is ApiResponse.Success->{
                     _uiState.value=states.success(res.data)
+                    Log.d("RestuarantId", res.data.id)
                     session.storeRestaurantId(res.data.id)
                 }
 
@@ -42,6 +44,11 @@ class HomeScreenViewModel @Inject constructor(private val foodApi: FoodApi,val s
             }
         }
     }
+    // Clears the token; MainActivity's SessionWatcher then navigates to the auth screen
+    fun logout() {
+        session.logout()
+    }
+
     sealed class states{
         object loading:states()
         object error:states()

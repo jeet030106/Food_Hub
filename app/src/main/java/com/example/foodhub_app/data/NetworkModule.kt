@@ -4,13 +4,12 @@ import android.content.Context
 import com.example.foodhub_app.data.location.LocationManager
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationServices
-import com.stripe.android.customersheet.injection.CustomerSheetViewModelModule_Companion_ContextFactory.context
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import jakarta.inject.Singleton
+import javax.inject.Singleton
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -24,11 +23,18 @@ object NetworkModule {
     fun provideClient(session: FoodHubSession,@ApplicationContext context: Context):OkHttpClient{
         val client=OkHttpClient.Builder()
         client.addInterceptor {chain->
-            val request=chain.request().newBuilder()
-                .addHeader("Authorization","Bearer ${session.getToken()}")
+            // Drop an expired JWT before using it, which also triggers the logout redirect
+            if (session.isTokenExpired()) session.logout()
+            val token = session.getToken()
+            val builder=chain.request().newBuilder()
                 .addHeader("X-Package-Name",context.packageName)
-                .build()
-                chain.proceed(request)
+            if (token != null) builder.addHeader("Authorization","Bearer $token")
+            val response = chain.proceed(builder.build())
+            // Server rejected the token (expired/revoked): end the session
+            if (response.code == 401 && token != null && !chain.request().url.encodedPath.startsWith("/auth")) {
+                session.logout()
+            }
+            response
             }
             client.addInterceptor(HttpLoggingInterceptor().apply {
                 level= HttpLoggingInterceptor.Level.BODY
@@ -60,6 +66,7 @@ object NetworkModule {
     }
 
     @Provides
+    @Singleton
     fun provideSession(@ApplicationContext context: Context):FoodHubSession{
         return FoodHubSession(context)
     }

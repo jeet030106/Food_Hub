@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +57,7 @@ import com.example.foodhub_app.data.model.CheckoutDetails
 import com.example.foodhub_app.ui.feature.food_item_details.FoodItemCounter
 import com.example.foodhub_app.ui.navigation.AddressList
 import com.example.foodhub_app.ui.navigation.Cart
+import com.example.foodhub_app.ui.navigation.Home
 import com.example.foodhub_app.ui.navigation.OrderSuccess
 import com.example.foodhub_app.ui.theme.Primary
 import com.example.foodhub_app.utils.StringUtils
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
     val uiState = viewModel.uiState.collectAsState()
+    val selectedAddress = viewModel.selectedAddress.collectAsState()
     val context = LocalContext.current
 
     val paymentSheet = rememberPaymentSheet { paymentResult: PaymentSheetResult ->
@@ -168,6 +171,17 @@ fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
                 is CartScreenViewModel.cartUiState.Nothing -> {}
                 is CartScreenViewModel.cartUiState.Success -> {
                     val data = state.data
+                    if (data.items.isEmpty()) {
+                        EmptyCartView(
+                            onBrowseClick = {
+                                navController.navigate(Home) {
+                                    popUpTo(Home) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                        return@Column
+                    }
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = 180.dp), // Space for sticky bottom bar
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -191,7 +205,8 @@ fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
         }
 
         //  Sticky Bottom Section (Address Selector + Checkout Button)
-        if (uiState.value is CartScreenViewModel.cartUiState.Success) {
+        val cartState = uiState.value
+        if (cartState is CartScreenViewModel.cartUiState.Success && cartState.data.items.isNotEmpty()) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -204,7 +219,7 @@ fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    AddressSelect(address = null) {
+                    AddressSelect(address = selectedAddress.value) {
                         viewModel.onAddressSelect()
                     }
 
@@ -212,6 +227,7 @@ fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
 
                     Button(
                         onClick = { viewModel.checkout() },
+                        enabled = selectedAddress.value?.id != null,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -229,6 +245,82 @@ fun CartScreen(navController: NavController, viewModel: CartScreenViewModel) {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun EmptyCartView(onBrowseClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // Layered circles behind the cart icon
+        Box(
+            modifier = Modifier
+                .size(160.dp)
+                .clip(CircleShape)
+                .background(Primary.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(112.dp)
+                    .clip(CircleShape)
+                    .background(Primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_cart),
+                    contentDescription = null,
+                    tint = Primary,
+                    modifier = Modifier.size(52.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        Text(
+            text = "Your cart is empty",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF1A1A1A)
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Looks like you haven't added anything yet.\nExplore restaurants and add your favourite dishes.",
+            fontSize = 14.sp,
+            color = Color.Gray,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Button(
+            onClick = onBrowseClick,
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Primary),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
+        ) {
+            Text(
+                text = "Browse Restaurants",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        // Keep the content visually centred above the bottom nav bar
+        Spacer(modifier = Modifier.height(48.dp))
     }
 }
 

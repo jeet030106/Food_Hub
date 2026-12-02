@@ -12,27 +12,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
@@ -57,12 +43,14 @@ import com.example.foodhub_app.ui.navigation.Home
 import com.example.foodhub_app.ui.navigation.Login
 import com.example.foodhub_app.ui.navigation.Notification
 
+import com.example.foodhub_app.ui.navigation.SessionWatcher
 import com.example.foodhub_app.ui.navigation.SignUp
 
 import com.example.foodhub_app.ui.navigation.navRoutes
 import com.example.foodhub_app.ui.theme.CustomNavHost
+import com.example.foodhub_app.ui.theme.FoodHubBottomBar
+import com.example.foodhub_app.ui.theme.FoodHubBottomBarItem
 import com.example.foodhub_app.ui.theme.FoodHub_AppTheme
-import com.example.foodhub_app.ui.theme.Primary
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -90,10 +78,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var session: FoodHubSession
 
-    sealed class BottomNavItems(val routes: navRoutes,val icon:Int){
-        object Home:BottomNavItems(com.example.foodhub_app.ui.navigation.Home,R.drawable.ic_home)
-        object OrderList:BottomNavItems(com.example.foodhub_app.ui.navigation.OrderList,R.drawable.ic_order)
-        object MenuList:BottomNavItems(com.example.foodhub_app.ui.navigation.MenuList,R.drawable.ic_cart)
+    sealed class BottomNavItems(val routes: navRoutes,val icon:Int,val label:String){
+        object Home:BottomNavItems(com.example.foodhub_app.ui.navigation.Home,R.drawable.ic_home,"Home")
+        object OrderList:BottomNavItems(com.example.foodhub_app.ui.navigation.OrderList,R.drawable.ic_nav_orders,"Orders")
+        object MenuList:BottomNavItems(com.example.foodhub_app.ui.navigation.MenuList,R.drawable.ic_cart,"Menu")
     }
 
 
@@ -125,6 +113,9 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // An expired JWT counts as logged out: clear it and start on the auth screen
+        if (session.isTokenExpired()) session.logout()
+        val startDestination: navRoutes = if (session.getToken() == null) Auth else Home
         setContent {
             FoodHub_AppTheme {
                 val showBottomBar=remember{
@@ -137,20 +128,14 @@ class MainActivity : ComponentActivity() {
                     bottomBar ={
                         val currentRoute=navController.currentBackStackEntryAsState().value?.destination
                         AnimatedVisibility(visible = showBottomBar.value) {
-                            NavigationBar {
+                            FoodHubBottomBar {
                                 navItems.forEach { item ->
                                     val selected=currentRoute?.hierarchy?.any { it.route==item.routes::class.qualifiedName }==true
-                                    NavigationBarItem(
+                                    FoodHubBottomBarItem(
+                                        icon = item.icon,
+                                        label = item.label,
                                         selected = selected,
-                                        onClick = { navController.navigate(item.routes) },
-                                        icon={
-                                            Box(modifier = Modifier.size(48.dp)){
-                                                Icon(painter = painterResource(id = item.icon), contentDescription = null,
-                                                    tint = if (selected) Primary else Color.Gray,
-                                                    modifier = Modifier.align(Alignment.Center))
-
-                                            }
-                                        }
+                                        onClick = { navController.navigate(item.routes) }
                                     )
                                 }
                             }
@@ -161,12 +146,14 @@ class MainActivity : ComponentActivity() {
 
 
 
+                    SessionWatcher(session, navController)
+
                     SharedTransitionLayout {
                         CustomNavHost(
                             // The padding is now applied directly here
                             modifier = Modifier.padding(innerPadding),
                             navController = navController,
-                            startDestination = if (session.getToken() == null) Auth else Home
+                            startDestination = startDestination
                         ) {
                             composable<SignUp> {
                                 showBottomBar.value=false

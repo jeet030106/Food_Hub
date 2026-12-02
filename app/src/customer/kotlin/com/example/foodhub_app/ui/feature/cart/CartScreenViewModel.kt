@@ -31,7 +31,12 @@ class CartScreenViewModel @Inject constructor(private val foodApi: FoodApi) : Vi
     private var cartResponse: CartResponse? = null
 
     private var paymentIntent: PaymentIntentResponse? = null
-    private val addressID = "1b8d3504-249a-4b19-85cf-7c851378d7c4"
+
+    private val _selectedAddress = MutableStateFlow<Address?>(null)
+    val selectedAddress = _selectedAddress.asStateFlow()
+
+    // Address the current payment intent was created with, so confirmation always uses the same one
+    private var checkoutAddressId: String? = null
 
     init {
         getCart()
@@ -70,6 +75,10 @@ class CartScreenViewModel @Inject constructor(private val foodApi: FoodApi) : Vi
         viewModelScope.launch {
             _navigationEvent.emit(cartEvents.onAddressSelect)
         }
+    }
+
+    fun setSelectedAddress(address: Address) {
+        _selectedAddress.value = address
     }
 
     fun incrementQuantity(cartItem: CartItem) {
@@ -118,10 +127,12 @@ class CartScreenViewModel @Inject constructor(private val foodApi: FoodApi) : Vi
     }
 
     fun checkout() {
+        val addressId = _selectedAddress.value?.id ?: return
+        checkoutAddressId = addressId
         viewModelScope.launch {
             _uiState.value = cartUiState.Loading
             val res = safeApiCall<PaymentIntentResponse> {
-                foodApi.getPaymentIntent(PaymentIntentRequest(addressID))
+                foodApi.getPaymentIntent(PaymentIntentRequest(addressId))
             }
             when (res) {
                 is ApiResponse.Success -> {
@@ -141,12 +152,18 @@ class CartScreenViewModel @Inject constructor(private val foodApi: FoodApi) : Vi
     }
 
     fun onPaymentSuccess() {
+        val addressId = checkoutAddressId
+        if (addressId == null) {
+            Log.e("Payment", "onPaymentSuccess() called without a checkout address")
+            onPaymentFailed()
+            return
+        }
         viewModelScope.launch {
             Log.d("Payment", "onPaymentSuccess() called - verifying purchase with server")
             _uiState.value = cartUiState.Loading
             val res = safeApiCall {
                 foodApi.verifyPurchase(
-                    ConfirmPaymentRequest(paymentIntent?.paymentIntentId ?: "", addressID),
+                    ConfirmPaymentRequest(paymentIntent?.paymentIntentId ?: "", addressId),
                     paymentIntent?.paymentIntentId ?: ""
                 )
             }

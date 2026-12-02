@@ -36,6 +36,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +65,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.example.foodhub_app.R
 import com.example.foodhub_app.data.model.Category
+import com.example.foodhub_app.ui.feature.auth.common.LogoutConfirmDialog
 import com.example.foodhub_app.data.model.Restaurants
 import com.example.foodhub_app.ui.navigation.RestaurantDetail
 import com.example.foodhub_app.ui.theme.Primary
@@ -82,6 +96,19 @@ fun SharedTransitionScope.HomeScreen(
     }
 
     val uiState by viewModel.uiState.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val filteredRestaurants by viewModel.filteredRestaurants.collectAsState()
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
+    if (showLogoutDialog) {
+        LogoutConfirmDialog(
+            onConfirm = {
+                showLogoutDialog = false
+                viewModel.logout()
+            },
+            onDismiss = { showLogoutDialog = false }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -91,11 +118,11 @@ fun SharedTransitionScope.HomeScreen(
         when (uiState) {
             is HomeScreenViewModel.HomeScreenState.Success -> {
                 val categories = viewModel.categories
-                val restaurants = viewModel.restaurants
-
                 // 🔹 Orange Top Box (Search Bar + Headline Header)
                 TopHeaderSection(
-                    onSearchClick = { navController.navigate("search") }
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = viewModel::onSearchQueryChanged,
+                    onLogoutClick = { showLogoutDialog = true }
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -110,10 +137,19 @@ fun SharedTransitionScope.HomeScreen(
 
                 // Restaurants Header & Horizontal List
                 RestaurantList(
-                    restaurants = restaurants,
+                    restaurants = filteredRestaurants,
                     animatedVisibilityScope = animatedVisibilityScope,
                     onRestaurantSelected = { viewModel.onRestaurantSelected(it) }
                 )
+
+                if (filteredRestaurants.isEmpty() && searchQuery.isNotBlank()) {
+                    Text(
+                        text = "No restaurants match \"${searchQuery.trim()}\"",
+                        color = Color.Gray,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                    )
+                }
             }
 
             is HomeScreenViewModel.HomeScreenState.Empty -> {
@@ -140,7 +176,9 @@ fun SharedTransitionScope.HomeScreen(
 // 🔹 Orange Header Box (occupies ~20% height with rounded bottom corners)
 @Composable
 fun TopHeaderSection(
-    onSearchClick: () -> Unit
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onLogoutClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
@@ -159,30 +197,49 @@ fun TopHeaderSection(
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "What would you\nlike to eat?",
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 34.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = "What would you\nlike to eat?",
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 34.sp
+                )
+                IconButton(
+                    onClick = onLogoutClick,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.2f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = "Log out",
+                        tint = Color.White
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             // White Search Bar inside the Orange Container
+            val focusManager = LocalFocusManager.current
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onSearchClick() },
+                    .clip(RoundedCornerShape(14.dp)),
                 color = Color.White,
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 14.dp),
+                        .padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -192,12 +249,45 @@ fun TopHeaderSection(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Find food or restaurant...",
-                        fontSize = 14.sp,
-                        color = Color.Gray,
-                        fontWeight = FontWeight.Normal
-                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Find food or restaurant...",
+                                fontSize = 14.sp,
+                                color = Color.Gray,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 14.sp, color = Color(0xFF1F2937)),
+                            cursorBrush = SolidColor(Primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onSearchQueryChange("")
+                                focusManager.clearFocus()
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear search",
+                                tint = Color.Gray,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
